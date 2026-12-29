@@ -1,6 +1,6 @@
 {
-  "name": "HOUSING APP",
-  "short_name": "HOUSING APP",
+  "name": "BIMBAHOUSE APP",
+  "short_name": "BIMBAHOUSE",
   "start_url": "./",
   "scope": "./",
   "display": "standalone",
