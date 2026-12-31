@@ -90,7 +90,7 @@ a.doc{display:block;padding:8px 10px;border:1px solid var(--line);border-radius:
 <script>
 const SB_URL='https://bgbmnbdystkntnpwidqu.supabase.co';
 const SB_KEY='sb_publishable_aagAnFyfVo35FtB2FJXZbA_32SrbtGb';
-const VERSION='v0.7.2';
+const VERSION='v0.7.3';
 const db=supabase.createClient(SB_URL,SB_KEY);
 const CAL_MIN=[2026,11],CAL_MAX=[2030,11];
 const PH_ICON={1:'🏞️',2:'🏦',3:'📐',4:'🧱',5:'🔌',6:'🏡',7:'🛋️',8:'📌'};
@@ -121,13 +121,24 @@ async function init(){
   if(!session){renderLogin();return}
   await boot();
 }
-const LOGIN_IMGS=13;
+const LOGIN_IMGS=40;
+function loginKnown(){try{return JSON.parse(localStorage.getItem('lg_ok')||'[]')}catch(e){return[]}}
+function loginNext(img){
+  const tried=img._t||(img._t=new Set());if(tried.size>=LOGIN_IMGS){img.remove();return}
+  const all=[];for(let i=1;i<=LOGIN_IMGS;i++)if(!tried.has(i))all.push(i);
+  const kn=loginKnown().filter(i=>!tried.has(i));
+  const pool=(kn.length&&Math.random()<0.8)?kn:all;
+  const n=pool[Math.floor(Math.random()*pool.length)];tried.add(n);img._n=n;img.src='./login-'+n+'.png';
+}
+function loginOk(img){img.style.opacity=1;const k=loginKnown();if(!k.includes(img._n)){k.push(img._n);localStorage.setItem('lg_ok',JSON.stringify(k))}}
+function loginErr(img){const k=loginKnown().filter(i=>i!==img._n);localStorage.setItem('lg_ok',JSON.stringify(k));loginNext(img)}
 function renderLogin(){
   $('#root').innerHTML=`<div class="login"><h1>BIMBAHOUSE APP</h1><div class="sub">Carlos Baltimore · Alba Madame Boss</div><div class="ver">${VERSION}</div>
   <form onsubmit="doLogin(event)"><label>Correo</label><input name="email" type="email" autocomplete="username" required>
   <label>Contraseña</label><input name="pass" type="password" autocomplete="current-password" required>
   <button class="btn" type="submit">Entrar</button><div class="msg" id="lmsg"></div></form>
-  <img class="hero" src="./login-${1+Math.floor(Math.random()*LOGIN_IMGS)}.png" alt="" decoding="async" onload="this.style.opacity=1" onerror="this.remove()"></div>`;
+  <img class="hero" id="heroimg" alt="" decoding="async" onload="loginOk(this)" onerror="loginErr(this)"></div>`;
+  loginNext(document.getElementById('heroimg'));
 }
 async function doLogin(e){
   e.preventDefault();const f=e.target;
