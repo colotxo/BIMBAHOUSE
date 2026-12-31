@@ -90,7 +90,7 @@ a.doc{display:block;padding:8px 10px;border:1px solid var(--line);border-radius:
 <script>
 const SB_URL='https://bgbmnbdystkntnpwidqu.supabase.co';
 const SB_KEY='sb_publishable_aagAnFyfVo35FtB2FJXZbA_32SrbtGb';
-const VERSION='v0.7.3';
+const VERSION='v0.7.5';
 const db=supabase.createClient(SB_URL,SB_KEY);
 const CAL_MIN=[2026,11],CAL_MAX=[2030,11];
 const PH_ICON={1:'🏞️',2:'🏦',3:'📐',4:'🧱',5:'🔌',6:'🏡',7:'🛋️',8:'📌'};
@@ -121,17 +121,18 @@ async function init(){
   if(!session){renderLogin();return}
   await boot();
 }
-const LOGIN_IMGS=40;
-function loginKnown(){try{return JSON.parse(localStorage.getItem('lg_ok')||'[]')}catch(e){return[]}}
+const LOGIN_BASE=19,LOGIN_MAX=100;
+function loginCount(){const v=parseInt(localStorage.getItem('lg_n')||'0');return Math.min(LOGIN_MAX,Math.max(LOGIN_BASE,v||0))}
 function loginNext(img){
-  const tried=img._t||(img._t=new Set());if(tried.size>=LOGIN_IMGS){img.remove();return}
-  const all=[];for(let i=1;i<=LOGIN_IMGS;i++)if(!tried.has(i))all.push(i);
-  const kn=loginKnown().filter(i=>!tried.has(i));
-  const pool=(kn.length&&Math.random()<0.8)?kn:all;
-  const n=pool[Math.floor(Math.random()*pool.length)];tried.add(n);img._n=n;img.src='./login-'+n+'.png';
+  const n=loginCount();img._n=1+Math.floor(Math.random()*n);img.src='./login-'+img._n+'.png';
+  setTimeout(loginProbe,1500);
 }
-function loginOk(img){img.style.opacity=1;const k=loginKnown();if(!k.includes(img._n)){k.push(img._n);localStorage.setItem('lg_ok',JSON.stringify(k))}}
-function loginErr(img){const k=loginKnown().filter(i=>i!==img._n);localStorage.setItem('lg_ok',JSON.stringify(k));loginNext(img)}
+function loginProbe(){
+  const n=loginCount();if(n>=LOGIN_MAX)return;
+  const p=new Image();p.onload=()=>{localStorage.setItem('lg_n',String(n+1));loginProbe()};p.src='./login-'+(n+1)+'.png';
+}
+function loginOk(img){img.style.opacity=1}
+function loginErr(img){img._e=(img._e||0)+1;if(img._e>3){img.remove();return}img._n=1+Math.floor(Math.random()*loginCount());img.src='./login-'+img._n+'.png'}
 function renderLogin(){
   $('#root').innerHTML=`<div class="login"><h1>BIMBAHOUSE APP</h1><div class="sub">Carlos Baltimore · Alba Madame Boss</div><div class="ver">${VERSION}</div>
   <form onsubmit="doLogin(event)"><label>Correo</label><input name="email" type="email" autocomplete="username" required>
