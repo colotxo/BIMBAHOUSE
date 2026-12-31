@@ -90,7 +90,7 @@ a.doc{display:block;padding:8px 10px;border:1px solid var(--line);border-radius:
 <script>
 const SB_URL='https://bgbmnbdystkntnpwidqu.supabase.co';
 const SB_KEY='sb_publishable_aagAnFyfVo35FtB2FJXZbA_32SrbtGb';
-const VERSION='v0.7.0';
+const VERSION='v0.7.1';
 const db=supabase.createClient(SB_URL,SB_KEY);
 const CAL_MIN=[2026,11],CAL_MAX=[2030,11];
 const PH_ICON={1:'🏞️',2:'🏦',3:'📐',4:'🧱',5:'🔌',6:'🏡',7:'🛋️',8:'📌'};
@@ -514,7 +514,7 @@ function recHtml(){
   if(!S.recOk)h+=`<div class="t2">Falta crear la tabla en Supabase (ver instrucciones).</div>`;
   else if(!rs.length)h+=`<div class="t2">Sin aportaciones automáticas.</div>`;
   rs.forEach(r=>{const p=S.profiles.find(x=>x.id===r.contributed_by);
-    h+=`<div class="row"><div class="grow"><div class="t1" style="color:${esc(p?p.color:'inherit')}">${esc(p?p.name:'?')} · ${eur(r.amount)}/mes</div><div class="t2">Día ${new Date(r.start_date+'T12:00:00').getDate()} de cada mes · desde ${fdate(r.start_date)}${r.end_date?' hasta '+fdate(r.end_date):''}</div></div><button class="ib" onclick="stopRec('${r.id}')">Parar</button></div>`});
+    h+=`<div class="row"><div class="grow"><div class="t1" style="color:${esc(p?p.color:'inherit')}">${esc(p?p.name:'?')} · ${eur(r.amount)}/mes</div><div class="t2">Día ${new Date(r.start_date+'T12:00:00').getDate()} de cada mes · desde ${fdate(r.start_date)}${r.end_date?' hasta '+fdate(r.end_date):''}</div></div><button class="ib" onclick="editRec('${r.id}')">Editar</button> <button class="ib" onclick="stopRec('${r.id}')">Parar</button></div>`});
   return h+`</div><button class="btn sec" onclick="recForm()">+ Aportación mensual automática</button>`;
 }
 async function loadRec(){
@@ -562,6 +562,21 @@ async function saveRec(e){
   const r=await db.from('recurring_contributions').insert(rows);
   if(r.error){$('#fmsg').textContent='Error: '+r.error.message;return}
   closeModal();S.recRunning=false;render()
+}
+
+function editRec(id){
+  const r=S.rec.find(x=>x.id===id);if(!r)return;
+  openModal(`<h3>Editar aportación mensual</h3><p class="small">Los cambios valen para los meses que aún no se han registrado. Lo ya registrado no se modifica.</p><form onsubmit="saveEditRec(event,'${id}')">
+  <label>Importe mensual (€)</label><input name="amount" inputmode="decimal" value="${String(r.amount).replace('.',',')}" required>
+  <label>Última aportación (opcional)</label><input name="end" type="date" value="${r.end_date||''}">
+  <button class="btn" type="submit">Guardar cambios</button><button type="button" class="btn sec" onclick="closeModal()">Cancelar</button><div class="msg" id="fmsg"></div></form>`);
+}
+async function saveEditRec(e,id){
+  e.preventDefault();const f=e.target;const amount=num(f.amount.value);
+  if(!(amount>0)){$('#fmsg').textContent='Importe no válido';return}
+  const r=await db.from('recurring_contributions').update({amount,end_date:f.end.value||null}).eq('id',id);
+  if(r.error){$('#fmsg').textContent='Error: '+r.error.message;return}
+  closeModal();render()
 }
 async function stopRec(id){
   if(!confirm('¿Parar esta aportación mensual? Lo ya registrado se mantiene.'))return;
