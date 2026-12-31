@@ -90,7 +90,7 @@ a.doc{display:block;padding:8px 10px;border:1px solid var(--line);border-radius:
 <script>
 const SB_URL='https://bgbmnbdystkntnpwidqu.supabase.co';
 const SB_KEY='sb_publishable_aagAnFyfVo35FtB2FJXZbA_32SrbtGb';
-const VERSION='v0.6.2';
+const VERSION='v0.7.0';
 const db=supabase.createClient(SB_URL,SB_KEY);
 const CAL_MIN=[2026,11],CAL_MAX=[2030,11];
 const PH_ICON={1:'🏞️',2:'🏦',3:'📐',4:'🧱',5:'🔌',6:'🏡',7:'🛋️',8:'📌'};
@@ -479,6 +479,7 @@ async function loanDel(id){
 
 async function vCuentas(){
   $('#main').innerHTML='<div class="empty">Cargando…</div>';
+  await runRecurring();
   const [b,j]=await Promise.all([db.rpc('get_balance'),db.rpc('get_joint_account')]);
   if(b.error||j.error){$('#main').innerHTML='<div class="empty">Error: '+esc((b.error||j.error).message)+'</div>';return}
   const rows=b.data||[];const ja=(j.data||[])[0]||{};
@@ -503,8 +504,70 @@ async function vCuentas(){
     <div class="t2">${Math.abs(d)<0.005?'Justo en su 50%':(d>0?'Ha aportado '+eur(d)+' más que la mitad':'Ha aportado '+eur(-d)+' menos que la mitad')}</div></div>`});
   h+=`</div><h2>Cuenta común</h2><div class="box"><div class="small">Saldo estimado según los registros</div><div class="big">${eur(ja.balance)}</div>
   <div class="t2">Aportaciones ${eur(ja.deposits)} · Banco ${eur(ja.bank_drawdowns)}</div><div class="t2">Gastos ${eur(ja.paid_expenses)} · Cuotas ${eur(ja.paid_credit_payments)} · Devoluciones ${eur(ja.refunds)}</div></div>
-  <button class="btn" onclick="contribForm()">+ Aportación a cuenta común</button><button class="btn sec" onclick="refundForm()">+ Devolución desde cuenta común</button>`;
+  ${recHtml()}<button class="btn" onclick="contribForm()">+ Aportación a cuenta común</button><button class="btn sec" onclick="refundForm()">+ Devolución desde cuenta común</button>`;
   $('#main').innerHTML=h;
+}
+
+function recHtml(){
+  const rs=(S.rec||[]).filter(r=>r.active);
+  let h=`<h2>Aportaciones mensuales</h2><div class="box">`;
+  if(!S.recOk)h+=`<div class="t2">Falta crear la tabla en Supabase (ver instrucciones).</div>`;
+  else if(!rs.length)h+=`<div class="t2">Sin aportaciones automáticas.</div>`;
+  rs.forEach(r=>{const p=S.profiles.find(x=>x.id===r.contributed_by);
+    h+=`<div class="row"><div class="grow"><div class="t1" style="color:${esc(p?p.color:'inherit')}">${esc(p?p.name:'?')} · ${eur(r.amount)}/mes</div><div class="t2">Día ${new Date(r.start_date+'T12:00:00').getDate()} de cada mes · desde ${fdate(r.start_date)}${r.end_date?' hasta '+fdate(r.end_date):''}</div></div><button class="ib" onclick="stopRec('${r.id}')">Parar</button></div>`});
+  return h+`</div><button class="btn sec" onclick="recForm()">+ Aportación mensual automática</button>`;
+}
+async function loadRec(){
+  const r=await db.from('recurring_contributions').select('*').order('created_at');
+  S.recOk=!r.error;S.rec=r.data||[];
+}
+function addMonthIso(startIso,k){
+  const [y,mo,d]=startIso.split('-').map(Number);const t=new Date(y,mo-1+k,1);
+  const last=new Date(t.getFullYear(),t.getMonth()+1,0).getDate();
+  return iso(t.getFullYear(),t.getMonth(),Math.min(d,last));
+}
+async function runRecurring(){
+  if(S.recRunning)return;S.recRunning=true;
+  try{
+    await loadRec();if(!S.recOk)return;
+    const today=todayIso();
+    for(const r of S.rec.filter(x=>x.active)){
+      const due=[];
+      for(let k=0;k<600;k++){const d=addMonthIso(r.start_date,k);if(d>today)break;if(r.end_date&&d>r.end_date)break;if(!r.last_generated||d>r.last_generated)due.push(d)}
+      if(!due.length)continue;
+      let q=db.from('recurring_contributions').update({last_generated:due[due.length-1]}).eq('id',r.id);
+      q=r.last_generated?q.eq('last_generated',r.last_generated):q.is('last_generated',null);
+      const u=await q.select('id');
+      if(u.error||!u.data||!u.data.length)continue;
+      const rows=due.map(d=>({amount:r.amount,contribution_date:d,contributed_by:r.contributed_by,notes:'Aportación mensual automática'}));
+      const ins=await db.from('joint_contributions').insert(rows);
+      if(ins.error){await db.from('recurring_contributions').update({last_generated:r.last_generated}).eq('id',r.id);console.warn(ins.error)}
+    }
+    await loadRec();
+  }finally{S.recRunning=false}
+}
+function recForm(){
+  const first=todayIso();
+  openModal(`<h3>Aportación mensual automática</h3><p class="small">Se registra sola cada mes en la cuenta común, el mismo día que la primera fecha. Si la fecha ya pasó, se registran también los meses atrasados. Se genera cuando alguno de los dos abre la app.</p><form onsubmit="saveRec(event)">
+  <label>Quién aporta</label><select name="who"><option value="both">Los dos</option>${personOpts()}</select>
+  <div class="two"><div><label>Importe mensual (€)</label><input name="amount" inputmode="decimal" value="2400" required></div><div><label>Primera aportación</label><input name="start" type="date" value="${first}" required></div></div>
+  <label>Hasta (opcional)</label><input name="end" type="date">
+  <button class="btn" type="submit">Guardar</button><button type="button" class="btn sec" onclick="closeModal()">Cancelar</button><div class="msg" id="fmsg"></div></form>`);
+}
+async function saveRec(e){
+  e.preventDefault();const f=e.target;const amount=num(f.amount.value);
+  if(!(amount>0)){$('#fmsg').textContent='Importe no válido';return}
+  const who=f.who.value==='both'?S.profiles.map(p=>p.id):[f.who.value];
+  const rows=who.map(id=>({contributed_by:id,amount,start_date:f.start.value,end_date:f.end.value||null,active:true}));
+  const r=await db.from('recurring_contributions').insert(rows);
+  if(r.error){$('#fmsg').textContent='Error: '+r.error.message;return}
+  closeModal();S.recRunning=false;render()
+}
+async function stopRec(id){
+  if(!confirm('¿Parar esta aportación mensual? Lo ya registrado se mantiene.'))return;
+  const r=await db.from('recurring_contributions').update({active:false}).eq('id',id);
+  if(r.error){alert('Error: '+r.error.message);return}
+  render()
 }
 function personOpts(){return S.profiles.map(p=>`<option value="${p.id}" ${S.me&&S.me.id===p.id?'selected':''}>${esc(p.name)}</option>`).join('')}
 function contribForm(){
